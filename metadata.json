@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix UrbanSync AI",
+  "description": "Integrated urban infrastructure intelligence platform connecting traffic, energy, water, and civic systems for Bengaluru.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
