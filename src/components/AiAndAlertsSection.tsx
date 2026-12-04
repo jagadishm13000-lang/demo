@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Brain, Loader2, Search, ShieldAlert, Sparkles } from 'lucide-react';
+import { saveAiInsightInFirestore } from '../lib/cityFirestore.ts';
 import { AiInsight, CityAlert, SectorKey } from '../types/city.ts';
 
 interface AiAndAlertsSectionProps {
@@ -75,7 +76,8 @@ export function AiAndAlertsSection({
         throw new Error(data.error || 'Failed to synthesize urban insight');
       }
       if (data.insight) {
-        onInsightCreated(data.insight);
+        const persisted = await saveAiInsightInFirestore(data.insight);
+        onInsightCreated(persisted);
       }
     } catch (err: unknown) {
       setAiError(

@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase.ts';
+import { ensureUserProfile, isCurrentUserAdmin } from '../lib/cityFirestore.ts';
 
 interface AuthContextValue {
   user: User | null;
+  isAdmin: boolean;
   loading: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
@@ -15,12 +17,25 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
+      if (currentUser) {
+        try {
+          await ensureUserProfile(currentUser);
+          const adminFlag = await isCurrentUserAdmin(currentUser);
+          setIsAdmin(adminFlag);
+        } catch (err) {
+          console.error('Auth profile sync error:', err);
+          setIsAdmin(false);
+        }
+      } else {
+        setIsAdmin(false);
+      }
       setLoading(false);
     });
     return () => unsubscribe();
@@ -48,7 +63,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, authError, signInWithGoogle, logout, getToken }}>
+    <AuthContext.Provider
+      value={{ user, isAdmin, loading, authError, signInWithGoogle, logout, getToken }}
+    >
       {children}
     </AuthContext.Provider>
   );

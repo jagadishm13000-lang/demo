@@ -495,6 +495,8 @@ export function DigitalTwinCommandCenter({
           question: clean,
           activeSection: currentDomain.label,
           selectedLocation: selectedFeature?.title || 'Citywide Bengaluru',
+          nodes: nodes.slice(0, 20),
+          alerts: alerts.slice(0, 8),
         }),
       });
       const data = await res.json();

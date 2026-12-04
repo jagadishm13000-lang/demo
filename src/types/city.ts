@@ -17,6 +17,7 @@ export type PageId =
 
 export interface InfrastructureNode {
   id: number;
+  docId?: string;
   code: string;
   name: string;
   sector: 'traffic' | 'electricity' | 'water' | 'infrastructure';
@@ -34,6 +35,7 @@ export interface InfrastructureNode {
 
 export interface CityAlert {
   id: number;
+  docId?: string;
   title: string;
   category: 'traffic' | 'electricity' | 'water' | 'infrastructure';
   priority: 'critical' | 'moderate' | 'low';
@@ -50,6 +52,7 @@ export interface CityAlert {
 
 export interface TelemetryPoint {
   id: number;
+  docId?: string;
   sector: 'traffic' | 'electricity' | 'water' | 'infrastructure';
   timeLabel: string;
   primaryValue: number;
@@ -60,6 +63,7 @@ export interface TelemetryPoint {
 
 export interface AiInsight {
   id: number;
+  docId?: string;
   patternTitle: string;
   affectedInfrastructure: string;
   riskLevel: 'high' | 'elevated' | 'moderate';
@@ -80,6 +84,7 @@ export interface HeroContent {
 
 export interface ApiIntegration {
   id: number;
+  docId?: string;
   name: string;
   sector: string;
   endpointUrl: string;
@@ -99,6 +104,7 @@ export interface CityOverviewPayload {
 
 export interface AdminUserRecord {
   id: number;
+  docId?: string;
   uid: string;
   email: string;
   displayName: string;
@@ -108,6 +114,7 @@ export interface AdminUserRecord {
 
 export interface ContactSubmissionRecord {
   id: number;
+  docId?: string;
   name: string;
   email: string;
   organization: string;

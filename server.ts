@@ -5,20 +5,10 @@ import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import {
-  createContactSubmission,
-  deleteCityAlert,
-  deleteInfrastructureNode,
-  getAdminAnalyticsAndRecords,
-  getCityOverview,
-  insertAiInsight,
-  updateSiteHeroContent,
-  updateTelemetryPoint,
-  updateUserRole,
-  upsertApiIntegration,
-  upsertCityAlert,
-  upsertInfrastructureNode,
-} from './src/db/queries.ts';
-import { type AuthRequest, requireAdmin } from './src/middleware/auth.ts';
+  DEMO_ALERTS,
+  DEMO_CITY_OVERVIEW,
+  DEMO_NODES,
+} from './src/data/demoSeedData.ts';
 
 dotenv.config();
 
@@ -35,40 +25,9 @@ app.get('/api/config/maps', (_req, res) => {
   });
 });
 
-// Public city intelligence overview (auto-seeds demonstration dataset on first query)
-app.get('/api/city/overview', async (_req, res) => {
-  try {
-    const data = await getCityOverview();
-    res.json(data);
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to load city overview';
-    res.status(500).json({ error: message });
-  }
-});
-
-// Public contact & collaboration submission
-app.post('/api/contact', async (req, res) => {
-  try {
-    const { name, email, organization, inquiryType, message } = req.body ?? {};
-    if (!name || !email || !message) {
-      return res.status(400).json({ error: 'Name, email, and message are required.' });
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(String(email))) {
-      return res.status(400).json({ error: 'Please provide a valid email address.' });
-    }
-    const created = await createContactSubmission({
-      name: String(name).trim(),
-      email: String(email).trim(),
-      organization: String(organization || 'Independent / Municipal').trim(),
-      inquiryType: String(inquiryType || 'Collaboration').trim(),
-      message: String(message).trim(),
-    });
-    res.status(201).json({ success: true, submission: created });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unable to save submission';
-    res.status(500).json({ error: message });
-  }
+// Public baseline city intelligence overview fallback
+app.get('/api/city/overview', (_req, res) => {
+  res.json(DEMO_CITY_OVERVIEW);
 });
 
 // Server-side Gemini AI predictive risk synthesis using live PostgreSQL demonstration telemetry
@@ -81,16 +40,19 @@ app.post('/api/ai/analyze', async (req, res) => {
     }
 
     const focusSector = String(req.body?.sector || 'all');
-    const overview = await getCityOverview();
+    const sourceNodes: typeof DEMO_NODES =
+      Array.isArray(req.body?.nodes) && req.body.nodes.length > 0 ? req.body.nodes : DEMO_NODES;
+    const sourceAlerts: typeof DEMO_ALERTS =
+      Array.isArray(req.body?.alerts) && req.body.alerts.length > 0 ? req.body.alerts : DEMO_ALERTS;
 
     const filteredNodes =
       focusSector === 'all'
-        ? overview.nodes
-        : overview.nodes.filter((n) => n.sector === focusSector);
+        ? sourceNodes
+        : sourceNodes.filter((n) => n.sector === focusSector);
     const filteredAlerts =
       focusSector === 'all'
-        ? overview.alerts
-        : overview.alerts.filter((a) => a.category === focusSector);
+        ? sourceAlerts
+        : sourceAlerts.filter((a) => a.category === focusSector);
 
     const ai = new GoogleGenAI({
       apiKey: process.env.GEMINI_API_KEY,
@@ -169,10 +131,11 @@ Return structured JSON with concrete Bengaluru zone names and actionable municip
       ? String(parsed.riskLevel).toLowerCase()
       : 'elevated';
 
-    const saved = await insertAiInsight({
+    const insight = {
+      id: Date.now(),
       patternTitle: String(parsed.patternTitle),
       affectedInfrastructure: String(parsed.affectedInfrastructure),
-      riskLevel: normalizedRisk,
+      riskLevel: normalizedRisk as 'high' | 'elevated' | 'moderate',
       confidence: Math.min(99, Math.max(60, Number(parsed.confidence) || 86)),
       suggestedAction: String(parsed.suggestedAction),
       summary: String(parsed.summary),
@@ -182,9 +145,9 @@ Return structured JSON with concrete Bengaluru zone names and actionable municip
         hour12: false,
       })} IST · AI Synthesis (Demo Data)`,
       isDemo: true,
-    });
+    };
 
-    res.status(201).json({ insight: saved });
+    res.status(201).json({ insight });
   } catch (error: unknown) {
     console.error('Gemini synthesis error:', error);
     const message = error instanceof Error ? error.message : 'AI synthesis failed';
@@ -465,7 +428,8 @@ app.post('/api/copilot', async (req, res) => {
       return res.status(400).json({ error: 'A question prompt is required.' });
     }
 
-    const overview = await getCityOverview();
+    const sourceNodes = Array.isArray(req.body?.nodes) && req.body.nodes.length > 0 ? req.body.nodes : DEMO_NODES;
+    const sourceAlerts = Array.isArray(req.body?.alerts) && req.body.alerts.length > 0 ? req.body.alerts : DEMO_ALERTS;
 
     const ai = new GoogleGenAI({
       apiKey: process.env.GEMINI_API_KEY,
@@ -483,9 +447,9 @@ IMPORTANT: Always stay grounded in the provided Bengaluru demonstration telemetr
 Active Command View: ${activeSection}
 Focused Map Context: ${selectedLocation}
 
-Live PostgreSQL Demonstration Nodes:
+Live Bengaluru Demonstration Nodes:
 ${JSON.stringify(
-  overview.nodes.map((n) => ({
+  sourceNodes.map((n: { code: string; name: string; sector: string; zone: string; status: string; loadPercent: number; metricLabel: string; metricValue: string }) => ({
     code: n.code,
     name: n.name,
     sector: n.sector,
@@ -498,7 +462,7 @@ ${JSON.stringify(
 
 Active City Alerts:
 ${JSON.stringify(
-  overview.alerts.slice(0, 6).map((a) => ({
+  sourceAlerts.slice(0, 6).map((a: { title: string; category: string; priority: string; location: string; suggestedResponse: string }) => ({
     title: a.title,
     category: a.category,
     priority: a.priority,
@@ -549,210 +513,6 @@ Return structured JSON matching the schema.`;
   } catch (error: unknown) {
     console.error('UrbanSync Copilot error:', error);
     const message = error instanceof Error ? error.message : 'Copilot analysis failed';
-    res.status(500).json({ error: message });
-  }
-});
-
-// Authenticated Admin API routes
-app.get('/api/admin/overview', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const [city, adminRecords] = await Promise.all([
-      getCityOverview(),
-      getAdminAnalyticsAndRecords(),
-    ]);
-    res.json({
-      currentUser: req.dbUser,
-      ...city,
-      ...adminRecords,
-    });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to load admin console';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.post('/api/admin/nodes', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const body = req.body ?? {};
-    const node = await upsertInfrastructureNode({
-      id: body.id ? Number(body.id) : undefined,
-      code: String(body.code),
-      name: String(body.name),
-      sector: String(body.sector),
-      zone: String(body.zone),
-      lat: Number(body.lat),
-      lng: Number(body.lng),
-      status: String(body.status),
-      loadPercent: Number(body.loadPercent),
-      metricLabel: String(body.metricLabel),
-      metricValue: String(body.metricValue),
-      description: String(body.description),
-      isDemo: body.isDemo !== undefined ? Boolean(body.isDemo) : true,
-    });
-    res.json({ node });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to save node';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.delete('/api/admin/nodes/:id', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    await deleteInfrastructureNode(Number(req.params.id));
-    res.json({ success: true });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to delete node';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.post('/api/admin/alerts', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const body = req.body ?? {};
-    const alert = await upsertCityAlert({
-      id: body.id ? Number(body.id) : undefined,
-      title: String(body.title),
-      category: String(body.category),
-      priority: String(body.priority),
-      status: String(body.status),
-      location: String(body.location),
-      lat: body.lat ? Number(body.lat) : 12.9716,
-      lng: body.lng ? Number(body.lng) : 77.5946,
-      description: String(body.description),
-      suggestedResponse: String(body.suggestedResponse),
-      affectedSystems: String(body.affectedSystems),
-      detectedAt: String(body.detectedAt || 'Just now (Demo)'),
-      isDemo: body.isDemo !== undefined ? Boolean(body.isDemo) : true,
-    });
-    res.json({ alert });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to save alert';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.delete('/api/admin/alerts/:id', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    await deleteCityAlert(Number(req.params.id));
-    res.json({ success: true });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to delete alert';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.put('/api/admin/telemetry/:id', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const updated = await updateTelemetryPoint({
-      id: Number(req.params.id),
-      primaryValue: Number(req.body.primaryValue),
-      baselineValue: Number(req.body.baselineValue),
-    });
-    res.json({ point: updated });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to update telemetry';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.put('/api/admin/content/hero', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const updated = await updateSiteHeroContent({
-      headline: String(req.body.headline),
-      subheadline: String(req.body.subheadline),
-      ctaPrimary: String(req.body.ctaPrimary),
-      ctaSecondary: String(req.body.ctaSecondary),
-    });
-    res.json({ heroContent: updated });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to update content';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.put('/api/admin/users/:id/role', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const role = req.body.role === 'operator' ? 'operator' : 'admin';
-    const user = await updateUserRole(Number(req.params.id), role);
-    res.json({ user });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to update role';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.post('/api/admin/integrations', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const body = req.body ?? {};
-    const integration = await upsertApiIntegration({
-      id: body.id ? Number(body.id) : undefined,
-      name: String(body.name),
-      sector: String(body.sector),
-      endpointUrl: String(body.endpointUrl),
-      protocol: String(body.protocol),
-      status: String(body.status),
-      refreshIntervalSec: Number(body.refreshIntervalSec || 60),
-    });
-    res.json({ integration });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to save integration';
-    res.status(500).json({ error: message });
-  }
-});
-
-app.post('/api/admin/upload-dataset', requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const { target, records } = req.body ?? {};
-    if (!Array.isArray(records) || records.length === 0) {
-      return res.status(400).json({ error: 'Provide a non-empty array of records.' });
-    }
-
-    let importedCount = 0;
-    if (target === 'nodes') {
-      for (const r of records) {
-        if (!r.code || !r.name || !r.sector) continue;
-        await upsertInfrastructureNode({
-          code: String(r.code),
-          name: String(r.name),
-          sector: String(r.sector),
-          zone: String(r.zone || 'Bengaluru Central'),
-          lat: Number(r.lat || 12.9716),
-          lng: Number(r.lng || 77.5946),
-          status: String(r.status || 'nominal'),
-          loadPercent: Number(r.loadPercent || 65),
-          metricLabel: String(r.metricLabel || 'Utilization'),
-          metricValue: String(r.metricValue || 'Nominal'),
-          description: String(r.description || 'Imported dataset record'),
-          isDemo: true,
-        });
-        importedCount++;
-      }
-    } else if (target === 'alerts') {
-      for (const r of records) {
-        if (!r.title || !r.category) continue;
-        await upsertCityAlert({
-          title: String(r.title),
-          category: String(r.category),
-          priority: String(r.priority || 'moderate'),
-          status: String(r.status || 'active'),
-          location: String(r.location || 'Bengaluru'),
-          lat: Number(r.lat || 12.9716),
-          lng: Number(r.lng || 77.5946),
-          description: String(r.description || 'Imported alert record'),
-          suggestedResponse: String(r.suggestedResponse || 'Dispatch inspection team'),
-          affectedSystems: String(r.affectedSystems || 'Urban Operations'),
-          detectedAt: String(r.detectedAt || 'Imported Dataset (Demo)'),
-          isDemo: true,
-        });
-        importedCount++;
-      }
-    } else {
-      return res.status(400).json({ error: 'Target must be "nodes" or "alerts".' });
-    }
-
-    res.json({ importedCount });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Dataset import failed';
     res.status(500).json({ error: message });
   }
 });

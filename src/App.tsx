@@ -18,6 +18,8 @@ import { WorkflowAndNetworkSection } from './components/WorkflowAndNetworkSectio
 import { EcosystemAboutVisionContact } from './components/EcosystemAboutVisionContact.tsx';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { GBASevaSindhuBridge } from './components/bridge/GBA-SevaSindhu-Bridge.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { loadPublicCityOverview } from './lib/cityFirestore.ts';
 import { CityOverviewPayload, PageId, SectorKey } from './types/city.ts';
 
 const INITIAL_HERO = {
@@ -85,15 +87,11 @@ function UrbanSyncShell() {
   const fetchCityOverview = useCallback(async () => {
     setDataError(null);
     try {
-      const res = await fetch('/api/city/overview');
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to load Bengaluru telemetry');
-      }
+      const data = await loadPublicCityOverview();
       setOverview(data);
     } catch (err: unknown) {
       setDataError(
-        err instanceof Error ? err.message : 'Unable to reach UrbanSync backend'
+        err instanceof Error ? err.message : 'Unable to load Bengaluru telemetry'
       );
     }
   }, []);
@@ -514,10 +512,12 @@ function UrbanSyncShell() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <CitySimulationProvider>
-        <UrbanSyncShell />
-      </CitySimulationProvider>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <CitySimulationProvider>
+          <UrbanSyncShell />
+        </CitySimulationProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

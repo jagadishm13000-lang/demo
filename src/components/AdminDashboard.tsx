@@ -12,6 +12,18 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import {
+  bulkImportDatasetInFirestore,
+  deleteCityAlertInFirestore,
+  deleteInfrastructureNodeInFirestore,
+  loadAdminConsoleData,
+  saveApiIntegrationInFirestore,
+  saveCityAlertInFirestore,
+  saveHeroContentInFirestore,
+  saveInfrastructureNodeInFirestore,
+  toggleUserRoleInFirestore,
+  updateTelemetryPointInFirestore,
+} from '../lib/cityFirestore.ts';
+import {
   AdminUserRecord,
   ApiIntegration,
   CityAlert,
@@ -36,7 +48,7 @@ type AdminTab =
   | 'integrations';
 
 export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardProps) {
-  const { user, loading, authError, signInWithGoogle, logout, getToken } = useAuth();
+  const { user, isAdmin, loading, authError, signInWithGoogle, logout } = useAuth();
 
   const [tab, setTab] = useState<AdminTab>('analytics');
   const [fetching, setFetching] = useState(false);
@@ -89,17 +101,11 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
   const [uploadText, setUploadText] = useState('');
 
   const loadAdminData = useCallback(async () => {
-    if (!user) return;
+    if (!user || !isAdmin) return;
     setFetching(true);
     setErrorMessage(null);
     try {
-      const token = await getToken();
-      const res = await fetch('/api/admin/overview', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load admin console');
-
+      const data = await loadAdminConsoleData();
       setNodes(data.nodes || []);
       setAlerts(data.alerts || []);
       setTelemetry(data.telemetry || []);
@@ -112,44 +118,26 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
     } finally {
       setFetching(false);
     }
-  }, [user, getToken]);
+  }, [user, isAdmin]);
 
   useEffect(() => {
-    if (user) {
+    if (user && isAdmin) {
       loadAdminData();
     }
-  }, [user, loadAdminData]);
-
-  const authedFetch = async (url: string, options: RequestInit) => {
-    const token = await getToken();
-    const res = await fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        ...(options.headers || {}),
-      },
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Request failed');
-    return data;
-  };
+  }, [user, isAdmin, loadAdminData]);
 
   const handleAddNode = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMessage(null);
     setErrorMessage(null);
     try {
-      await authedFetch('/api/admin/nodes', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...newNode,
-          lat: Number(newNode.lat),
-          lng: Number(newNode.lng),
-          loadPercent: Number(newNode.loadPercent),
-        }),
+      await saveInfrastructureNodeInFirestore({
+        ...newNode,
+        lat: Number(newNode.lat),
+        lng: Number(newNode.lng),
+        loadPercent: Number(newNode.loadPercent),
       });
-      setStatusMessage(`Infrastructure node ${newNode.code} saved to PostgreSQL.`);
+      setStatusMessage(`Infrastructure node ${newNode.code} saved to Firestore.`);
       setNewNode({
         code: '',
         name: '',
@@ -170,10 +158,10 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
     }
   };
 
-  const handleDeleteNode = async (id: number) => {
+  const handleDeleteNode = async (node: InfrastructureNode) => {
     setStatusMessage(null);
     try {
-      await authedFetch(`/api/admin/nodes/${id}`, { method: 'DELETE' });
+      await deleteInfrastructureNodeInFirestore(node);
       setStatusMessage('Infrastructure node removed.');
       await loadAdminData();
       onDataChanged();
@@ -187,16 +175,13 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
     setStatusMessage(null);
     setErrorMessage(null);
     try {
-      await authedFetch('/api/admin/alerts', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...newAlert,
-          detectedAt: `${new Date().toLocaleTimeString('en-IN', {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false,
-          })} IST (Admin Entry)`,
-        }),
+      await saveCityAlertInFirestore({
+        ...newAlert,
+        detectedAt: `${new Date().toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })} IST (Admin Entry)`,
       });
       setStatusMessage('Urban alert created.');
       setNewAlert({
@@ -219,10 +204,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
   const handleToggleAlertStatus = async (alert: CityAlert) => {
     const nextStatus = alert.status === 'resolved' ? 'active' : 'resolved';
     try {
-      await authedFetch('/api/admin/alerts', {
-        method: 'POST',
-        body: JSON.stringify({ ...alert, status: nextStatus }),
-      });
+      await saveCityAlertInFirestore({ ...alert, status: nextStatus });
       setStatusMessage(`Alert marked as ${nextStatus}.`);
       await loadAdminData();
       onDataChanged();
@@ -231,9 +213,9 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
     }
   };
 
-  const handleDeleteAlert = async (id: number) => {
+  const handleDeleteAlert = async (alert: CityAlert) => {
     try {
-      await authedFetch(`/api/admin/alerts/${id}`, { method: 'DELETE' });
+      await deleteCityAlertInFirestore(alert);
       setStatusMessage('Alert deleted.');
       await loadAdminData();
       onDataChanged();
@@ -244,13 +226,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
 
   const handleUpdateTelemetry = async (point: TelemetryPoint) => {
     try {
-      await authedFetch(`/api/admin/telemetry/${point.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          primaryValue: point.primaryValue,
-          baselineValue: point.baselineValue,
-        }),
-      });
+      await updateTelemetryPointInFirestore(point);
       setStatusMessage(`Updated ${point.sector} telemetry at ${point.timeLabel}.`);
       onDataChanged();
     } catch (err: unknown) {
@@ -261,10 +237,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
   const handleSaveHero = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await authedFetch('/api/admin/content/hero', {
-        method: 'PUT',
-        body: JSON.stringify(heroForm),
-      });
+      await saveHeroContentInFirestore(heroForm);
       setStatusMessage('Homepage hero content saved.');
       onDataChanged();
     } catch (err: unknown) {
@@ -290,11 +263,8 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
     try {
       const parsed = JSON.parse(uploadText);
       const records = Array.isArray(parsed) ? parsed : [parsed];
-      const res = await authedFetch('/api/admin/upload-dataset', {
-        method: 'POST',
-        body: JSON.stringify({ target: uploadTarget, records }),
-      });
-      setStatusMessage(`Imported ${res.importedCount} ${uploadTarget} records into Cloud SQL.`);
+      const importedCount = await bulkImportDatasetInFirestore(uploadTarget, records);
+      setStatusMessage(`Imported ${importedCount} ${uploadTarget} records into Firestore.`);
       setUploadText('');
       await loadAdminData();
       onDataChanged();
@@ -308,10 +278,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
   const handleToggleUserRole = async (u: AdminUserRecord) => {
     const nextRole = u.role === 'admin' ? 'operator' : 'admin';
     try {
-      await authedFetch(`/api/admin/users/${u.id}/role`, {
-        method: 'PUT',
-        body: JSON.stringify({ role: nextRole }),
-      });
+      await toggleUserRoleInFirestore(u, nextRole);
       setStatusMessage(`Updated ${u.email} role to ${nextRole}.`);
       await loadAdminData();
     } catch (err: unknown) {
@@ -323,10 +290,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
     const order: ApiIntegration['status'][] = ['sandbox', 'ready', 'connected'];
     const next = order[(order.indexOf(intg.status) + 1) % order.length];
     try {
-      await authedFetch('/api/admin/integrations', {
-        method: 'POST',
-        body: JSON.stringify({ ...intg, status: next }),
-      });
+      await saveApiIntegrationInFirestore({ ...intg, status: next });
       setStatusMessage(`Integration ${intg.name} set to ${next}.`);
       await loadAdminData();
       onDataChanged();
@@ -389,6 +353,44 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
     );
   }
 
+  if (user && !isAdmin) {
+    return (
+      <div className="min-h-screen bg-slate-50 pt-28 pb-20 px-5 flex items-center justify-center">
+        <div className="max-w-md w-full rounded-xl border border-slate-200 bg-white p-8 space-y-5 shadow-md">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-amber-600">
+              UrbanSync AI · Restricted Operations Console
+            </p>
+            <h1 className="font-display text-2xl font-bold text-slate-900">
+              Administrator Access Required
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Signed in as <span className="font-semibold text-slate-800">{user.email}</span>. Administrator authorization is required to modify Bengaluru infrastructure datasets.
+            </p>
+          </div>
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Sign Out &amp; Switch Account</span>
+            </button>
+            <button
+              type="button"
+              onClick={onBackToSite}
+              className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Return to Public Site</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 pt-24 pb-20">
       <div className="max-w-[1440px] mx-auto px-5 md:px-10 space-y-8">
@@ -407,7 +409,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
               UrbanSync AI Admin Console
             </h1>
             <p className="text-xs text-slate-500">
-              Authenticated as {user.email} · PostgreSQL Dataset Management
+              Authenticated as {user.email} · Firestore Dataset Management
             </p>
           </div>
 
@@ -665,7 +667,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
                         <td className="px-4 py-3 text-right">
                           <button
                             type="button"
-                            onClick={() => handleDeleteNode(n.id)}
+                            onClick={() => handleDeleteNode(n)}
                             aria-label={`Delete ${n.name}`}
                             className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
                           >
@@ -783,7 +785,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteAlert(a.id)}
+                      onClick={() => handleDeleteAlert(a)}
                       aria-label={`Delete alert ${a.title}`}
                       className="p-2 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                     >
@@ -934,7 +936,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
                 Upload Structured JSON Dataset
               </h2>
               <p className="text-xs text-slate-500">
-                Upload a `.json` file or paste an array of Bengaluru nodes or alerts to ingest into PostgreSQL.
+                Upload a `.json` file or paste an array of Bengaluru nodes or alerts to ingest into Firestore.
               </p>
             </div>
 
@@ -1018,7 +1020,7 @@ export function AdminDashboard({ onBackToSite, onDataChanged }: AdminDashboardPr
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shadow-xs"
             >
               <Database className="w-4 h-4" aria-hidden="true" />
-              <span>Import Dataset into PostgreSQL</span>
+              <span>Import Dataset into Firestore</span>
             </button>
           </div>
         )}

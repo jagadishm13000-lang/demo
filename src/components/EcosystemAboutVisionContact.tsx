@@ -9,6 +9,7 @@ import {
   YAxis,
 } from 'recharts';
 import { ArrowUpRight, CheckCircle2, Globe2, Lock, Mail, MapPin, Send } from 'lucide-react';
+import { submitContactInquiryToFirestore } from '../lib/cityFirestore.ts';
 import { ApiIntegration, InfrastructureNode, PageId } from '../types/city.ts';
 
 type EcosystemSectionKey = 'ecosystem' | 'about' | 'vision' | 'contact' | 'footer';
@@ -119,21 +120,17 @@ export function EcosystemAboutVisionContact({
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          email,
-          organization,
-          inquiryType,
-          message,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Submission failed.');
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email.trim())) {
+        throw new Error('Please provide a valid email address.');
       }
+      await submitContactInquiryToFirestore({
+        name: name.trim(),
+        email: email.trim(),
+        organization: organization.trim() || 'Independent / Municipal',
+        inquiryType,
+        message: message.trim(),
+      });
       setSubmitSuccess(
         'Your inquiry has been recorded in UrbanSync AI. Our Bengaluru coordination team will follow up shortly.'
       );
@@ -164,7 +161,7 @@ export function EcosystemAboutVisionContact({
               Open, Editable Datasets Built for Real API Integration
             </h2>
             <p className="text-sm md:text-base text-slate-600">
-              All demonstration records sit inside a structured PostgreSQL data layer ready for external civic APIs, municipal feeds, and CSV/JSON ingestion.
+              All demonstration records sit inside a structured Firestore data layer ready for external civic APIs, municipal feeds, and CSV/JSON ingestion.
             </p>
           </div>
 
@@ -287,7 +284,7 @@ export function EcosystemAboutVisionContact({
               },
               {
                 title: 'Our Approach',
-                body: 'Modular API adapters, human-in-the-loop AI predictions, and editable PostgreSQL registries that distinguish demonstration baselines from live feeds.',
+                body: 'Modular API adapters, human-in-the-loop AI predictions, and editable Firestore registries that distinguish demonstration baselines from live feeds.',
               },
             ].map((item) => (
               <div

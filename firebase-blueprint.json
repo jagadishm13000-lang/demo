@@ -1,0 +1,191 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized administrator registry entry used for Firestore role checks.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Platform operator or administrator account profile linked to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "operator"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "InfrastructureNode": {
+      "title": "InfrastructureNode",
+      "description": "Geolocated Bengaluru urban infrastructure telemetry node across traffic, electricity, water, and civic sectors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "sector": { "type": "string", "enum": ["traffic", "electricity", "water", "infrastructure"] },
+        "zone": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "status": { "type": "string", "enum": ["nominal", "moderate", "critical"] },
+        "loadPercent": { "type": "number" },
+        "metricLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "metricValue": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "isDemo": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "sector", "zone", "lat", "lng", "status", "loadPercent", "metricLabel", "metricValue", "description", "isDemo", "updatedAt"]
+    },
+    "CityAlert": {
+      "title": "CityAlert",
+      "description": "Active or resolved Bengaluru urban infrastructure alert and municipal response advisory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "category": { "type": "string", "enum": ["traffic", "electricity", "water", "infrastructure"] },
+        "priority": { "type": "string", "enum": ["critical", "moderate", "low"] },
+        "status": { "type": "string", "enum": ["active", "investigating", "resolved"] },
+        "location": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "description": { "type": "string", "minLength": 2, "maxLength": 800 },
+        "suggestedResponse": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "affectedSystems": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "detectedAt": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "priority", "status", "location", "lat", "lng", "description", "suggestedResponse", "affectedSystems", "detectedAt", "isDemo", "createdAt"]
+    },
+    "TelemetryPoint": {
+      "title": "TelemetryPoint",
+      "description": "Time-series telemetry point comparing observed load against historical baseline.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "sector": { "type": "string", "enum": ["traffic", "electricity", "water", "infrastructure"] },
+        "timeLabel": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "primaryValue": { "type": "number" },
+        "baselineValue": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "sortOrder": { "type": "number" }
+      },
+      "required": ["id", "sector", "timeLabel", "primaryValue", "baselineValue", "unit", "sortOrder"]
+    },
+    "AiInsight": {
+      "title": "AiInsight",
+      "description": "Cross-infrastructure predictive risk insight synthesized by Gemini AI.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "patternTitle": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "affectedInfrastructure": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "riskLevel": { "type": "string", "enum": ["high", "elevated", "moderate"] },
+        "confidence": { "type": "number" },
+        "suggestedAction": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 800 },
+        "detectedAt": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "patternTitle", "affectedInfrastructure", "riskLevel", "confidence", "suggestedAction", "summary", "detectedAt", "isDemo", "createdAt"]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Editable homepage hero copy configuration.",
+      "type": "object",
+      "properties": {
+        "sectionKey": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "headline": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "subheadline": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "ctaPrimary": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "ctaSecondary": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionKey", "headline", "subheadline", "ctaPrimary", "ctaSecondary", "updatedAt"]
+    },
+    "ApiIntegration": {
+      "title": "ApiIntegration",
+      "description": "Configured civic agency telemetry adapter metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "sector": { "type": "string", "enum": ["traffic", "electricity", "water", "infrastructure"] },
+        "endpointUrl": { "type": "string", "minLength": 8, "maxLength": 240 },
+        "protocol": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["ready", "sandbox", "connected"] },
+        "refreshIntervalSec": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "sector", "endpointUrl", "protocol", "status", "refreshIntervalSec", "updatedAt"]
+    },
+    "ContactSubmission": {
+      "title": "ContactSubmission",
+      "description": "Partnership and municipal collaboration inquiry submitted via the Contact page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "organization": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "inquiryType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "organization", "inquiryType", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Trusted administrator membership markers."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Registered operator and administrator profiles containing email PII."
+    },
+    "/infrastructure_nodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/InfrastructureNode" },
+      "description": "Publicly readable Bengaluru demonstration infrastructure nodes managed by admins."
+    },
+    "/city_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/CityAlert" },
+      "description": "Publicly readable urban incident alerts managed by admins."
+    },
+    "/telemetry_series/{pointId}": {
+      "schema": { "$ref": "#/entities/TelemetryPoint" },
+      "description": "Publicly readable sector telemetry curves managed by admins."
+    },
+    "/ai_insights/{insightId}": {
+      "schema": { "$ref": "#/entities/AiInsight" },
+      "description": "Publicly readable cross-system predictive risk insights."
+    },
+    "/site_content/{sectionKey}": {
+      "schema": { "$ref": "#/entities/SiteContent" },
+      "description": "Publicly readable homepage hero copy managed by admins."
+    },
+    "/api_integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/ApiIntegration" },
+      "description": "Publicly readable integration adapter statuses managed by admins."
+    },
+    "/contact_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/ContactSubmission" },
+      "description": "Collaboration inquiries containing PII, readable only by admins."
+    }
+  }
+}

@@ -1,0 +1,360 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'jagadishm25cy@rnsit.ac.in';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidSector(sector) {
+      return sector in ['traffic', 'electricity', 'water', 'infrastructure'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminMember(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['id', 'uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.id is number
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'operator']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInfrastructureNode(data) {
+      return data.keys().hasAll([
+          'id', 'code', 'name', 'sector', 'zone', 'lat', 'lng',
+          'status', 'loadPercent', 'metricLabel', 'metricValue',
+          'description', 'isDemo', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'name', 'sector', 'zone', 'lat', 'lng',
+          'status', 'loadPercent', 'metricLabel', 'metricValue',
+          'description', 'isDemo', 'updatedAt'
+        ])
+        && data.id is number
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.sector is string && isValidSector(data.sector)
+        && data.zone is string && data.zone.size() >= 2 && data.zone.size() <= 120
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.status is string && data.status in ['nominal', 'moderate', 'critical']
+        && data.loadPercent is number && data.loadPercent >= 0 && data.loadPercent <= 100
+        && data.metricLabel is string && data.metricLabel.size() >= 1 && data.metricLabel.size() <= 80
+        && data.metricValue is string && data.metricValue.size() >= 1 && data.metricValue.size() <= 120
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 600
+        && data.isDemo is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCityAlert(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'priority', 'status', 'location',
+          'lat', 'lng', 'description', 'suggestedResponse', 'affectedSystems',
+          'detectedAt', 'isDemo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'category', 'priority', 'status', 'location',
+          'lat', 'lng', 'description', 'suggestedResponse', 'affectedSystems',
+          'detectedAt', 'isDemo', 'createdAt'
+        ])
+        && data.id is number
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 180
+        && data.category is string && isValidSector(data.category)
+        && data.priority is string && data.priority in ['critical', 'moderate', 'low']
+        && data.status is string && data.status in ['active', 'investigating', 'resolved']
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 160
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 800
+        && data.suggestedResponse is string && data.suggestedResponse.size() >= 2 && data.suggestedResponse.size() <= 600
+        && data.affectedSystems is string && data.affectedSystems.size() >= 2 && data.affectedSystems.size() <= 240
+        && data.detectedAt is string && data.detectedAt.size() >= 2 && data.detectedAt.size() <= 80
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTelemetryPoint(data) {
+      return data.keys().hasAll(['id', 'sector', 'timeLabel', 'primaryValue', 'baselineValue', 'unit', 'sortOrder'])
+        && data.keys().hasOnly(['id', 'sector', 'timeLabel', 'primaryValue', 'baselineValue', 'unit', 'sortOrder'])
+        && data.id is number
+        && data.sector is string && isValidSector(data.sector)
+        && data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 24
+        && data.primaryValue is number && data.primaryValue >= 0 && data.primaryValue <= 1000000
+        && data.baselineValue is number && data.baselineValue >= 0 && data.baselineValue <= 1000000
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000;
+    }
+
+    function isValidAiInsight(data) {
+      return data.keys().hasAll([
+          'id', 'patternTitle', 'affectedInfrastructure', 'riskLevel',
+          'confidence', 'suggestedAction', 'summary', 'detectedAt', 'isDemo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'patternTitle', 'affectedInfrastructure', 'riskLevel',
+          'confidence', 'suggestedAction', 'summary', 'detectedAt', 'isDemo', 'createdAt'
+        ])
+        && data.id is number
+        && data.patternTitle is string && data.patternTitle.size() >= 2 && data.patternTitle.size() <= 200
+        && data.affectedInfrastructure is string && data.affectedInfrastructure.size() >= 2 && data.affectedInfrastructure.size() <= 220
+        && data.riskLevel is string && data.riskLevel in ['high', 'elevated', 'moderate']
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 100
+        && data.suggestedAction is string && data.suggestedAction.size() >= 2 && data.suggestedAction.size() <= 600
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 800
+        && data.detectedAt is string && data.detectedAt.size() >= 2 && data.detectedAt.size() <= 80
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteContent(data, sectionKey) {
+      return data.keys().hasAll(['sectionKey', 'headline', 'subheadline', 'ctaPrimary', 'ctaSecondary', 'updatedAt'])
+        && data.keys().hasOnly(['sectionKey', 'headline', 'subheadline', 'ctaPrimary', 'ctaSecondary', 'updatedAt'])
+        && data.sectionKey is string && data.sectionKey == sectionKey && isValidId(data.sectionKey)
+        && data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 220
+        && data.subheadline is string && data.subheadline.size() >= 2 && data.subheadline.size() <= 500
+        && data.ctaPrimary is string && data.ctaPrimary.size() >= 1 && data.ctaPrimary.size() <= 60
+        && data.ctaSecondary is string && data.ctaSecondary.size() >= 1 && data.ctaSecondary.size() <= 60
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApiIntegration(data) {
+      return data.keys().hasAll(['id', 'name', 'sector', 'endpointUrl', 'protocol', 'status', 'refreshIntervalSec', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'sector', 'endpointUrl', 'protocol', 'status', 'refreshIntervalSec', 'updatedAt'])
+        && data.id is number
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.sector is string && isValidSector(data.sector)
+        && data.endpointUrl is string && data.endpointUrl.size() >= 8 && data.endpointUrl.size() <= 240
+        && data.protocol is string && data.protocol.size() >= 2 && data.protocol.size() <= 60
+        && data.status is string && data.status in ['ready', 'sandbox', 'connected']
+        && data.refreshIntervalSec is number && data.refreshIntervalSec >= 5 && data.refreshIntervalSec <= 86400
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactSubmission(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'organization', 'inquiryType', 'message', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'email', 'organization', 'inquiryType', 'message', 'createdAt'])
+        && data.id is number
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.organization is string && data.organization.size() >= 1 && data.organization.size() <= 160
+        && data.inquiryType is string && data.inquiryType.size() >= 2 && data.inquiryType.size() <= 80
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // Trusted admin registry
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isAdmin()
+        && isValidAdminMember(incoming(), uid)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    // User profiles (PII protected)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isVerified()
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().email == request.auth.token.email
+        && (isBootstrappedAdmin() || incoming().role == 'operator')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isVerified()
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])) ||
+          (isOwner(uid) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Publicly readable Bengaluru infrastructure nodes; admin-only mutations
+    match /infrastructure_nodes/{nodeId} {
+      allow get: if isValidId(nodeId);
+      allow list: if true;
+      allow create: if isValidId(nodeId)
+        && isAdmin()
+        && isValidInfrastructureNode(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(nodeId)
+        && isAdmin()
+        && isValidInfrastructureNode(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'name', 'sector', 'zone', 'lat', 'lng', 'status',
+          'loadPercent', 'metricLabel', 'metricValue', 'description', 'isDemo', 'updatedAt'
+        ]);
+      allow delete: if isValidId(nodeId) && isAdmin();
+    }
+
+    // Publicly readable urban alerts; admin-only mutations
+    match /city_alerts/{alertId} {
+      allow get: if isValidId(alertId);
+      allow list: if true;
+      allow create: if isValidId(alertId)
+        && isAdmin()
+        && isValidCityAlert(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(alertId)
+        && isAdmin()
+        && isValidCityAlert(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'priority', 'status', 'location', 'lat', 'lng',
+          'description', 'suggestedResponse', 'affectedSystems', 'detectedAt', 'isDemo'
+        ]);
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+
+    // Publicly readable telemetry series; admin-only mutations
+    match /telemetry_series/{pointId} {
+      allow get: if isValidId(pointId);
+      allow list: if true;
+      allow create: if isValidId(pointId)
+        && isAdmin()
+        && isValidTelemetryPoint(incoming());
+      allow update: if isValidId(pointId)
+        && isAdmin()
+        && isValidTelemetryPoint(incoming())
+        && incoming().id == existing().id
+        && incoming().sector == existing().sector
+        && incoming().timeLabel == existing().timeLabel
+        && incoming().diff(existing()).affectedKeys().hasOnly(['primaryValue', 'baselineValue']);
+      allow delete: if isValidId(pointId) && isAdmin();
+    }
+
+    // Publicly readable AI predictive insights; admin-only mutations
+    match /ai_insights/{insightId} {
+      allow get: if isValidId(insightId);
+      allow list: if true;
+      allow create: if isValidId(insightId)
+        && isAdmin()
+        && isValidAiInsight(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(insightId) && isAdmin();
+    }
+
+    // Publicly readable homepage hero copy; admin-only mutations
+    match /site_content/{sectionKey} {
+      allow get: if isValidId(sectionKey);
+      allow list: if true;
+      allow create: if isValidId(sectionKey)
+        && isAdmin()
+        && isValidSiteContent(incoming(), sectionKey)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sectionKey)
+        && isAdmin()
+        && isValidSiteContent(incoming(), sectionKey)
+        && incoming().sectionKey == existing().sectionKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'headline', 'subheadline', 'ctaPrimary', 'ctaSecondary', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Publicly readable integration registry; admin-only mutations
+    match /api_integrations/{integrationId} {
+      allow get: if isValidId(integrationId);
+      allow list: if true;
+      allow create: if isValidId(integrationId)
+        && isAdmin()
+        && isValidApiIntegration(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(integrationId)
+        && isAdmin()
+        && isValidApiIntegration(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'sector', 'endpointUrl', 'protocol', 'status', 'refreshIntervalSec', 'updatedAt'
+        ]);
+      allow delete: if isValidId(integrationId) && isAdmin();
+    }
+
+    // Collaboration inquiries: strictly admin-readable; schema-validated public form creation
+    match /contact_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(submissionId)
+        && isValidContactSubmission(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
